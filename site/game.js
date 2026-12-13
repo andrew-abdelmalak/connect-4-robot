@@ -954,6 +954,13 @@ $("#confirm-no").addEventListener("click", () => {
 confirmEl.addEventListener("keydown", (e) => e.key === "Escape" && $("#confirm-no").click());
 $("#reset").addEventListener("click", () => askStartOver(newGame));
 
+// The three settings sit behind one button, so the first screen stays simple.
+$("#settings-btn").addEventListener("click", (e) => {
+  const open = $("#settings").hidden;
+  $("#settings").hidden = !open;
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+});
+
 // ── setting notes: open on hover or focus, stay open on click or tap ──────
 // Esc or a click outside closes a note (the browser's own popover behaviour).
 for (const btn of document.querySelectorAll(".info")) {

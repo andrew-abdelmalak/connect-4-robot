@@ -47,7 +47,11 @@
   <div class="rig" id="play" role="group" aria-label="Play Connect-4 against the robot">
     <div class="hero-copy">
       <h1 id="hero-title">A robot that checks its own moves.</h1>
-      <p class="lede">Our camera-guided robot plays Connect-4 against a person. It refuses boards that cannot happen, picks its move with minimax, drops a real token, and only believes the move once its camera sees it.</p>
+      <p class="lede">Our camera-guided robot plays Connect-4 against a person. It refuses boards that cannot happen, picks its move by searching five moves ahead, drops a real token, and only believes the move once its camera sees it.</p>
+      <div class="credit">
+        <img src="img/robot-front.webp" width="390" height="320" alt="The real robot: the Connect-4 board with red and yellow tokens, and the red chute and token storage on a wooden post above it">
+        <p><strong>Built by a team of six</strong> at the German University in Cairo for the Image Processing for Mechatronics course, Spring 2026. <a href="#watch">Watch the real robot&nbsp;play<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></a></p>
+      </div>
     </div>
 
     <div class="rig-play">
@@ -111,6 +115,10 @@
           <label><input type="radio" name="colour" value="1" checked><span class="swatch red"></span>Red</label>
           <label><input type="radio" name="colour" value="2"><span class="swatch yellow"></span>Yellow</label>
         </fieldset>
+        <button type="button" class="btn-small btn-settings" id="settings-btn" aria-expanded="false" aria-controls="settings">Settings<svg viewBox="0 0 14 9" aria-hidden="true"><path d="M2 2l5 5 5-5"/></svg></button>
+        <button type="button" class="btn-small btn-next" id="next" hidden>Next step</button>
+        <button type="button" class="btn-small" id="reset">New game</button>
+        <div class="settings" id="settings" hidden>
         <span class="setting">
           <label class="pick">Moves ahead
             <select id="depth">
@@ -145,8 +153,7 @@
             <span class="info-rows"><b>Next</b><span>Goes on to the next step</span></span>
           </span>
         </span>
-        <button type="button" class="btn-small btn-next" id="next" hidden>Next step</button>
-        <button type="button" class="btn-small" id="reset">New game</button>
+        </div>
       </div>
     </div>
 
@@ -331,7 +338,7 @@
     <p class="paper-kind">Course paper, IEEE conference format, 2026</p>
     <h3 id="paper-title">Vision-Based Connect-4 Robot: Closed-Loop Game-State Extraction and Verified Token Placement</h3>
     <p class="paper-authors">Andrew Abdelmalak, Daniel Boules, David Girgis, Kirolous Kirolous, Samir Yacoub, Youssef Salama</p>
-    <p class="paper-venue">MCTR 1010 Image Processing for Mechatronics, German University in Cairo, Spring 2026</p>
+    <p class="paper-venue">Image Processing for Mechatronics course, German University in Cairo, Spring 2026</p>
     <p class="paper-venue">With guidance from Assoc. Prof. Dr. Omar M. Shehata, Eng. Dalia M. Mahfouz, Eng. Abdelrahman Hatem, and Eng. Mohammed Ashraf</p>
     <div class="links">
       <a class="btn btn-blue" href="pdfjs/web/viewer.html?file=../../docs/Vision-Based-Connect-4-Robot.pdf">Read the paper</a>
@@ -365,7 +372,8 @@
 </main>
 
 <footer class="foot">
-  <p>MIT licensed. Video and photos by our team.</p>
+  <p>Site and repository by <strong>Andrew Abdelmalak</strong>. MIT licensed; video and photos by our team.</p>
+  <nav aria-label="Andrew Abdelmalak elsewhere"><a href="https://github.com/andrew-abdelmalak">GitHub</a><a href="https://www.linkedin.com/in/andrew3abdelmalak">LinkedIn</a></nav>
 </footer>
 
 <dialog class="viewer" id="viewer" aria-label="Image viewer">
