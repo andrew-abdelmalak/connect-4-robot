@@ -8,7 +8,7 @@ A Raspberry Pi robot that plays Connect-4 against a person. It reads the board w
 
 [![20 seconds of our final demo: the dashboard shows minimax choosing the robot's move, then the robot drops a red token into the board and its camera picture updates](docs/media/watch-it-play.webp)](https://andrew-abdelmalak.github.io/connect-4-robot/#watch)
 
-We built it as a team of six for MCTR 1010, Image Processing for Mechatronics, at the German University in Cairo (Spring 2026). Read the [paper](https://andrew-abdelmalak.github.io/connect-4-robot/pdfjs/web/viewer.html?file=../../docs/Vision-Based-Connect-4-Robot.pdf) for the full write-up.
+We built it as a team of six for the Image Processing for Mechatronics course at the German University in Cairo (Spring 2026). Read the [paper](https://andrew-abdelmalak.github.io/connect-4-robot/pdfjs/web/viewer.html?file=../../docs/Vision-Based-Connect-4-Robot.pdf) for the full write-up.
 
 **[Play against the robot's real code in your browser](https://andrew-abdelmalak.github.io/connect-4-robot/)**: the project page runs the same vision, validator, and planner Python with Pyodide, and the compiled Arduino sketch on an emulated Uno with avr8js.
 

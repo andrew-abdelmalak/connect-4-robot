@@ -271,6 +271,17 @@ a { color: inherit; text-underline-offset: 0.2em; }
   color: var(--on-blue); background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.45);
 }
 .btn-small:hover { background: rgba(255,255,255,0.2); }
+.btn-settings svg { width: 0.8rem; height: 0.55rem; margin-left: 0.45rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 160ms var(--ease); }
+.btn-settings[aria-expanded="true"] svg { transform: rotate(180deg); }
+.settings[hidden] { display: none; }
+.settings { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 0.9rem; }
+.credit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-top: 1rem; max-width: 36rem; }
+.credit img { width: 100%; height: auto; border-radius: 0.9rem; border: 2px solid rgba(255,255,255,0.35); }
+.credit p { margin: 0; color: var(--on-blue-soft); }
+.credit a { color: var(--on-blue); text-underline-offset: 0.2em; }
+.credit a svg { width: 0.8rem; height: 0.8rem; margin-left: 0.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.foot nav { display: flex; justify-content: center; gap: 1.25rem; margin-top: 0.5rem; }
+.foot a { color: var(--on-blue); text-underline-offset: 0.2em; }
 .btn-line { background: transparent; color: var(--on-blue); border-color: rgba(255, 255, 255, 0.6); }
 .btn-line:hover { border-color: var(--on-blue); background: rgba(255, 255, 255, 0.1); }
 .confirm { gap: 0.6rem; }
