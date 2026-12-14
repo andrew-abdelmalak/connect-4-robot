@@ -152,8 +152,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .seg legend { float: left; margin-right: 0.35rem; padding: 0; }
 .seg label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.4rem; padding: 0 0.8rem; border-radius: 999px; border: 2px solid rgba(255,255,255,0.35); cursor: pointer; font-weight: 700; color: var(--on-blue); }
 .seg label:has(:checked) { background: rgba(255,255,255,0.16); border-color: var(--on-blue); }
-.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg input { appearance: none; position: absolute; opacity: 0; pointer-events: none; }
 .seg label:has(:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.seg label:has(:disabled) { opacity: 0.55; cursor: not-allowed; }
 .swatch { width: 1rem; height: 1rem; border-radius: 50%; }
 .swatch.red { background: var(--red); }
 .swatch.yellow { background: var(--yellow); }
@@ -168,8 +169,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
   box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25);
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
 }
-.pick select:hover { border-color: rgba(255,255,255,0.7); background-color: #163a9e; }
+.pick select:hover:not(:disabled) { border-color: rgba(255,255,255,0.7); background-color: #163a9e; }
 .pick select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.pick select:disabled { opacity: 0.55; cursor: not-allowed; }
 .pick select option { background: var(--blue-ink); color: var(--on-blue); }
 /* Where the browser lets the open list be styled (customizable select), it
    matches the closed pill: a deep-blue rounded panel, pill rows, and the chosen
@@ -195,7 +197,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .pick select option:checked { background: var(--yellow); color: var(--blue-ink); }
   .pick select option::checkmark { display: none; }
 }
-.seg label:hover { border-color: rgba(255,255,255,0.7); }
+.seg label:not(:has(:disabled)):hover { border-color: rgba(255,255,255,0.7); }
 
 .board-wrap { position: relative; }
 /* The dispenser, drawn on the board's own grid from the player's side: the
@@ -310,12 +312,14 @@ a { color: inherit; text-underline-offset: 0.2em; }
   box-shadow: inset 0 -2px 0 var(--yellow-deep);
 }
 /* Pressed, the knob squashes toward its travel, as on iOS. */
-.toggle input:active::before { transform: scaleX(1.22); }
+.toggle input:not(:disabled):active::before { transform: scaleX(1.22); }
 .toggle input:checked::before { transform-origin: right center; }
-.toggle input:checked:active::before { transform: translateX(1.2rem) scaleX(1.22); }
+.toggle input:checked:not(:disabled):active::before { transform: translateX(1.2rem) scaleX(1.22); }
 .toggle input:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
-.toggle:hover input:not(:checked) { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.toggle:hover input:not(:checked):not(:disabled) { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
 .toggle:has(:checked) { color: var(--on-blue); }
+.toggle:has(:disabled) { opacity: 0.55; cursor: not-allowed; }
+.toggle input:disabled { cursor: not-allowed; }
 
 /* the six steps of each move, grouped by the part that does them; the step
    in focus speaks in the caption under them */
@@ -557,8 +561,19 @@ figcaption { font-size: 0.92rem; color: var(--ink-soft); margin-top: 0.6rem; }
 .ask { max-width: 52rem; background: var(--paper); border-radius: 22px; padding: clamp(1.1rem, 2.5vw, 1.75rem); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06); }
 .ask-form label { display: block; font-weight: 700; margin-bottom: 0.35rem; }
 .ask-row { display: flex; gap: 0.5rem; }
-.ask-row input { flex: 1; min-width: 0; min-height: 3rem; padding: 0 1rem; font: inherit; border: 2px solid #c7d1ec; border-radius: 999px; background: var(--table); color: var(--ink); }
+.ask-row input {
+  -webkit-appearance: none; appearance: none;
+  flex: 1; min-width: 0; min-height: 3rem; padding: 0 1rem; font: inherit;
+  border: 2px solid #c7d1ec; border-radius: 999px; background: var(--table); color: var(--ink);
+  transition: border-color 160ms var(--ease);
+}
+.ask-row input::-webkit-search-cancel-button,
+.ask-row input::-webkit-search-decoration,
+.ask-row input::-webkit-search-results-button,
+.ask-row input::-webkit-search-results-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.ask-row input:hover:not(:disabled) { border-color: var(--blue); }
 .ask-row input:focus-visible { border-color: var(--blue); outline-offset: 1px; }
+.ask-row input:disabled { opacity: 0.55; cursor: not-allowed; }
 .ask-row input::placeholder { color: #5d678c; opacity: 1; }
 .ask-try { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0; }
 .ask-try button { font: inherit; font-size: 0.9rem; min-height: 2.4rem; padding: 0 0.9rem; border-radius: 999px; border: 2px solid #c7d1ec; background: transparent; color: var(--blue-ink); cursor: pointer; }
@@ -621,5 +636,5 @@ figcaption { font-size: 0.92rem; color: var(--ink-soft); margin-top: 0.6rem; }
   .power-pill .lamp, .tabs button[data-live]::after, .token.queued, .result[data-after-win] { animation: none; }
   .board[data-boot] .cell, .power { transition: none; }
   .mech .part { transition: none; }
-  .pick select::picker(select), .pick select::picker-icon { transition: none; }
+  .pick select, .pick select::picker(select), .pick select::picker-icon, .ask-row input { transition: none; }
 }
