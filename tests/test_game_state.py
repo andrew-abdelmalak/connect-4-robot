@@ -29,6 +29,33 @@ def test_rule_2_disappearing_chip_is_rejected():
     assert gs.trusted == _bc("...R...")
 
 
+def test_recolouring_with_a_new_chip_preserves_trusted_board():
+    gs = GameState()
+    accepted(gs, "R......")
+    accepted(gs, "RY.....")
+    rejected(gs, "RRR....")
+    assert gs.trusted == _bc("RY.....")
+    assert gs.move_count == 2
+    accepted(gs, "RYR....")
+
+
+def test_unknown_chip_cannot_assign_colours():
+    gs = GameState()
+    candidate = empty_board()
+    candidate[-1][0] = 99
+    assert not gs.accept(candidate)[0]
+    assert gs.trusted == empty_board()
+    assert gs.user_color is None
+
+
+def test_extra_cells_cannot_enter_trusted_board():
+    gs = GameState()
+    candidate = _bc("R......")
+    candidate[-1].append(P2)
+    assert not gs.accept(candidate)[0]
+    assert gs.trusted == empty_board()
+
+
 def test_rule_3_two_new_chips_are_rejected():
     gs = GameState()
     assert "2 new chips" in rejected(gs, "..RR...")
@@ -48,7 +75,7 @@ def test_rule_5_full_column_cannot_change():
     gs.user_color, gs.robot_color = P1, P2
     candidate = [row[:] for row in gs.trusted]
     candidate[0][0] = P1
-    assert "No new chip" in gs.accept(candidate)[1]
+    assert "changed colour" in gs.accept(candidate)[1]
 
 
 def test_rule_6_wrong_colour_for_turn_is_rejected():

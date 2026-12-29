@@ -13,6 +13,8 @@ import time
 from .board import (
     COLS,
     EMPTY,
+    P1,
+    P2,
     ROWS,
     Board,
     board_copy,
@@ -59,19 +61,22 @@ class GameState:
     def _validate(self, prev: Board, new_b: Board) -> tuple[bool, int, int, str]:
         """Check prev→new_b is a legal single-chip update.
         Returns (valid, col, player, reason)."""
+        if len(new_b) != ROWS or any(len(row) != COLS for row in new_b):
+            return False, -1, -1, "Invalid board dimensions"
         if prev == new_b:
             return False, -1, -1, "Board unchanged — no move detected"
         diffs = [(r, c) for r in range(ROWS) for c in range(COLS) if prev[r][c] != new_b[r][c]]
         for r, c in diffs:
             if prev[r][c] != EMPTY and new_b[r][c] == EMPTY:
                 return False, -1, -1, f"Chip disappeared at row {r}, col {c}"
-        new_chips = [(r, c) for r, c in diffs if prev[r][c] == EMPTY and new_b[r][c] != EMPTY]
-        if len(new_chips) == 0:
-            return False, -1, -1, "No new chip found despite board change"
-        if len(new_chips) > 1:
-            return False, -1, -1, f"{len(new_chips)} new chips — impossible in one turn"
-        r, c = new_chips[0]
+            if prev[r][c] != EMPTY:
+                return False, -1, -1, f"Chip changed colour at row {r}, col {c}"
+        if len(diffs) != 1:
+            return False, -1, -1, f"{len(diffs)} new chips — impossible in one turn"
+        r, c = diffs[0]
         player = new_b[r][c]
+        if player not in (P1, P2):
+            return False, -1, -1, "Invalid chip colour"
         expected_r = lowest_empty_row(prev, c)
         if expected_r == -1:
             return False, -1, -1, f"Column {c} was already full"
