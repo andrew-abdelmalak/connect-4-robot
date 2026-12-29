@@ -39,6 +39,9 @@ build-backend = "uv_build"
 [tool.uv]
 exclude-newer = "14 days"
 
+[tool.uv.dependency-groups]
+notebook = {requires-python = ">=3.11.5"}
+
 [tool.ruff]
 line-length = 120
 extend-exclude = ["notebooks"]
