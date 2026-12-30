@@ -49,6 +49,7 @@ def show_camera(board, detected=True):
         cb.camera.candidate = board
         cb.camera.board_detected = detected
         cb.camera.detection_age = 0 if detected else 3
+        cb.camera.captured_at = hardware.time.monotonic()
 
 
 def test_dispatch_sends_one_based_column(rig):
@@ -71,8 +72,12 @@ def test_full_loop_user_move_then_verified_robot_move(rig):
     assert cb.gs.user_color == P1
     assert rig.ser.written == [str(cb.gs.mm_col + 1).encode()]
     col = rig.expected_col
+    rig.ser.lines = [f"DONE {col + 1}\n".encode()]
+    rig._read_serial()
     show_camera(rig.expected_board)
     rig._maybe_verify()
+    rig._maybe_verify()
+    assert cb.gs.move_count == 2
     assert rig.state == "idle"
     assert cb.gs.trusted[4 if col == 3 else 5][col] == P2
     assert cb.gs.whose_turn == "user"
@@ -86,6 +91,32 @@ def test_wrong_drop_times_out_into_error(rig, monkeypatch):
     rig._maybe_verify()
     assert rig.state == "error"
     assert "Timed out" in rig.state_msg
+
+
+@pytest.mark.parametrize("case", ["no_done", "stale", "old", "settling", "late", "wrong"])
+def test_unverified_move_never_advances(rig, monkeypatch, case):
+    now = 100.0
+    monkeypatch.setattr(hardware.time, "monotonic", lambda: now)
+    monkeypatch.setattr(hardware.time, "time", lambda: now)
+    monkeypatch.setattr(hardware, "ROBOT_SETTLE_SEC", 2.5)
+    original = _bc("...R...")
+    show_camera(original)
+    rig._maybe_accept_user_move()
+    now += 1
+    if case != "no_done":
+        rig.ser.lines = [f"DONE {rig.expected_col + 1}\n".encode()]
+        rig._read_serial()
+    now += 3
+    if case == "late":
+        now += hardware.VERIFY_TIMEOUT
+    show_camera(original if case == "wrong" else rig.expected_board, detected=case != "stale")
+    if case in ("old", "settling"):
+        cb.camera.captured_at = 99 if case == "old" else 102
+    rig._maybe_verify()
+    assert cb.gs.trusted == original
+    assert cb.gs.move_count == 1
+    if case == "late":
+        assert rig.state == "error"
 
 
 def test_manual_mode_never_auto_accepts(rig):
@@ -122,9 +153,11 @@ def test_camera_frame_error_does_not_kill_the_thread(monkeypatch):
     from connect4_robot.vision import VisionPipeline
 
     cam = hardware.Camera(cb.cell_classifier)
+    cam.candidate = _bc("...R...")
     vp = VisionPipeline(cb.cell_classifier)
     monkeypatch.setattr(vp, "preprocess", lambda frame: (_ for _ in ()).throw(ValueError("bad quad")))
     import numpy as np
 
     cam.process_frame(vp, np.zeros((480, 640, 3), dtype=np.uint8), now=100.0)  # must not raise
     assert cam.last_error and "bad quad" in cam.last_error
+    assert cam.candidate is None

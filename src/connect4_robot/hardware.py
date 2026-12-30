@@ -42,6 +42,7 @@ class Camera:
         self.proc_jpg: bytes | None = None
         self.debug_jpg: bytes | None = None
         self.candidate: Board | None = None
+        self.captured_at: float | None = None
         self.lock = threading.Lock()
         self.connected = False
         self.board_detected = False
@@ -50,9 +51,11 @@ class Camera:
         self._last_preview = 0.0
         self._last_analysis = 0.0
 
-    def detection(self) -> tuple[Board | None, bool, int]:
+    def detection(self, *, after: float | None = None) -> tuple[Board | None, bool, int]:
         """Return (candidate copy, board_detected, detection_age) from one consistent snapshot."""
         with self.lock:
+            if after is not None and (self.captured_at is None or self.captured_at <= after):
+                return None, False, self.detection_age
             cand = board_copy(self.candidate) if self.candidate is not None else None
             return cand, self.board_detected, self.detection_age
 
@@ -75,11 +78,19 @@ class Camera:
             return
 
         while True:
-            ret, frame = cap.read()
+            # A blocking read can straddle the end of mechanical settling.
+            started = time.monotonic()
+            try:
+                ret, frame = cap.read()
+            except cv2.error:
+                ret = False
             if not ret:
+                with self.lock:
+                    self.candidate = None
+                    self.board_detected = False
                 time.sleep(0.1)
                 continue
-            self.process_frame(vp, frame, time.time())
+            self.process_frame(vp, frame, started)
             time.sleep(FRAME_SLEEP)
 
     def process_frame(self, vp: VisionPipeline, frame, now: float) -> None:
@@ -103,11 +114,13 @@ class Camera:
                     self.proc_jpg = proc
                     self.debug_jpg = debug
                     self.candidate = board
+                    self.captured_at = now
                     self.board_detected = vp.board_detected
                     self.detection_age = vp._detection_age
         except Exception as e:  # noqa: BLE001 - one bad frame must not stop the camera thread
             with self.lock:
                 self.last_error = f"Frame failed — {e}"
+                self.candidate = None
                 self.board_detected = False
             print(f"Camera: {self.last_error}")
 
@@ -198,6 +211,15 @@ class RobotController:
                 self.last_ack = line
                 if "DONE" in line or "Cycle Complete" in line:
                     self.last_done_at = time.time()
+                now = time.monotonic()
+                if (
+                    self.awaiting_verification
+                    and self.settle_until is None
+                    and line in (f"DONE {self.last_command}", "Cycle Complete")
+                    and now < self.verify_deadline
+                ):
+                    self.settle_until = now + ROBOT_SETTLE_SEC
+                    self.verify_deadline = self.settle_until + VERIFY_TIMEOUT
         except (serial.SerialException, OSError) as e:
             self.last_error = f"Serial read failed — {e}"
             self._close_serial()
@@ -238,8 +260,9 @@ class RobotController:
             self.last_done_at = None
             self.expected_board = expected
             self.expected_col = col0
-            self.settle_until = now + ROBOT_SETTLE_SEC
-            self.verify_deadline = now + VERIFY_TIMEOUT
+            # Bound the wait for DONE separately from the camera window.
+            self.settle_until = None
+            self.verify_deadline = time.monotonic() + VERIFY_TIMEOUT
             self.state = "waiting_verify"
             self.state_msg = f"Command sent: column {cmd}. Waiting for board verification."
             self.last_error = None
@@ -286,17 +309,21 @@ class RobotController:
         with self.lock:
             if not self.awaiting_verification:
                 return
-            now = time.time()
-            if self.settle_until and now < self.settle_until:
+            now = time.monotonic()
+            if now >= self.verify_deadline:
+                self._clear_pending("error", "Timed out waiting for verified robot move.")
+                self.last_error = self.state_msg
                 return
-            expected = board_copy(self.expected_board) if self.expected_board is not None else None
+            boundary = self.settle_until
+            if boundary is None or now < boundary:
+                return
+            expected = self.expected_board
             exp_col = self.expected_col
-            deadline = self.verify_deadline
-        cand, _, _ = self.camera.detection()
-        if cand is not None and expected is not None and cand == expected:
+        cand, detected, age = self.camera.detection(after=boundary)
+        if detected and age == 0 and cand is not None and cand == expected:
             with self.state_lock:
                 with self.lock:
-                    if self.expected_board != expected:
+                    if self.expected_board is not expected or time.monotonic() >= self.verify_deadline:
                         return  # reset or a new move while we were reading the camera
                 accepted, reason = self.game.accept(cand)
                 with self.lock:
@@ -307,11 +334,6 @@ class RobotController:
                         self.last_error = reason
                 if accepted and self.game.whose_turn == "robot":
                     self.maybe_dispatch_robot_locked()
-            return
-        if deadline and time.time() > deadline:
-            with self.lock:
-                self._clear_pending("error", "Timed out waiting for verified robot move.")
-                self.last_error = self.state_msg
 
     def run_once(self) -> None:
         """One loop pass: serial, auto-accept, verify. Errors put the robot in the error state."""
