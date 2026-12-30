@@ -39,6 +39,9 @@ jobs:
       - name: Test
         run: uv run pytest
 
+      - name: Check the simulated camera window
+        run: node --test tests/verification.test.cjs
+
       - name: Run the image-pipeline notebook
         working-directory: notebooks
         env:

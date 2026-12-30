@@ -92,21 +92,12 @@ function call(op, ...args) {
 // ── Arduino worker: the compiled sketch on an emulated ATmega328P ─────────
 const avr = new Worker("arduino.js", { type: "module" });
 const ard = { t: 0, waiters: [], samples: [], marks: [], cycleStart: null, move: null, lines: [], dir: 0, failed: null };
-function untilSim(t, e) {
+function untilSim(t, e, line) {
   return new Promise((resolve, reject) => {
     if (e !== epoch) return reject(new Stale());
     if (ard.failed) return reject(ard.failed);
     if (ard.t >= t) return resolve();
-    ard.waiters.push({ t, resolve, reject, e });
-  });
-}
-function untilLine(prefix, e) {
-  return new Promise((resolve, reject) => {
-    if (e !== epoch) return reject(new Stale());
-    if (ard.failed) return reject(ard.failed);
-    const hit = ard.lines.find((l) => l.startsWith(prefix));
-    if (hit) return resolve(hit);
-    ard.waiters.push({ prefix, resolve, reject, e });
+    ard.waiters.push({ t, line, resolve, reject, e });
   });
 }
 function wake(text) {
@@ -115,8 +106,8 @@ function wake(text) {
       w.reject(new Stale());
       return false;
     }
-    if (w.t !== undefined ? ard.t >= w.t : text?.startsWith(w.prefix)) {
-      w.resolve(text);
+    if (ard.t >= w.t || (w.line && text === w.line)) {
+      w.resolve(ard.t < w.t ? text : undefined);
       return false;
     }
     return true;
@@ -562,22 +553,28 @@ async function readBoard(e) {
   const seen = copy(physical);
   drawFrame(seen);
   if (!visionOn) {
-    if (lowData && !visionFailed) loadVision();
-    $("#frame-cap").textContent = "Camera picture, drawn by the page. The vision code is still loading.";
-    miniBoard($("#cam-board"), seen.flat(), seen.flat(), "Board as drawn");
-    return { board: seen, wrong: 0, ms: 0, skipped: true };
+    setStage("camera", "busy", "Loading the vision code (OpenCV, about 14 MB)");
+    let timer;
+    const timeout = new Promise(resolve => { timer = setTimeout(resolve, 60000); });
+    await Promise.race([loadVision(), timeout]).finally(() => clearTimeout(timer));
+    guard(e);
+    if (!visionOn) {
+      setStage("camera", "fail", "The camera is unavailable");
+      throw new Error("The camera is unavailable");
+    }
   }
   const blob = await new Promise((r) => frame.toBlob(r, "image/jpeg", 0.85));
   const { value, ms } = await call("frame", new Uint8Array(await blob.arrayBuffer()));
   guard(e);
   await showOverlay(value.overlay);
+  guard(e);
   $("#cam-grid").replaceChildren(picture(value.grid, "The warped board with a dot on each hole showing how it was read"));
   const truth = seen.flat();
   const wrong = value.board.flat().filter((v, i) => v !== truth[i]).length;
   miniBoard($("#cam-board"), value.board.flat(), truth, `Board as read: ${42 - wrong} of 42 holes match`);
   $("#cam-read").textContent = wrong ? `Read ${42 - wrong} of 42 holes right` : "All 42 holes read right";
   $("#frame-cap").textContent = value.detected ? `Camera picture drawn by the page; board found in ${Math.round(ms)} ms` : "Board not found: using the last corners";
-  return { board: value.board, wrong, ms, skipped: false };
+  return { board: value.board, detected: value.detected, wrong, ms };
 }
 
 // ── stages, status, step mode ─────────────────────────────────────────────
@@ -636,7 +633,7 @@ function lock(on) {
   const over = state && (state.winner || state.is_draw);
   const legal = state ? state.legal_cols : [];
   colButtons.forEach((b, c) => {
-    b.disabled = !booting && (on || over || !legal.includes(c));
+    b.disabled = !booting && (on || over || state?.whose_turn !== "user" || !legal.includes(c));
   });
   labelColumns();
   $("#depth").disabled = on; // the scores must come from the depth the robot searched
@@ -658,6 +655,9 @@ async function flow(fn) {
     if (ard.move) {
       ard.move = null;
       avr.postMessage({ op: "idle" });
+    } else if (state.whose_turn === "user") {
+      physical = copy(state.trusted);
+      draw();
     }
     say(`Something went wrong (${err.message}). Press New game to start again.`);
   }
@@ -676,7 +676,8 @@ async function accept(board, e) {
 async function cameraThenGate1(e) {
   setStage("camera", "busy", "Reading the board");
   const seen = await readBoard(e);
-  setStage("camera", seen.wrong ? "fail" : "pass", seen.skipped ? "Passed on as drawn (vision code still loading)" : `Read in ${Math.round(seen.ms)} ms`);
+  setStage("camera", seen.wrong || !seen.detected ? "fail" : "pass", `Read in ${Math.round(seen.ms)} ms`);
+  if (!seen.detected) return { ok: false, reason: "Board not detected" };
   await stepGate("gate 1 checks the board");
   guard(e);
   setStage("gate1", "busy", "Checking the new board");
@@ -738,7 +739,7 @@ async function robotTurn(e, nodes) {
   cap.hidden = false;
   if (t.scores) {
     cap.textContent = "The robot's score for each column. The highlighted one is its pick.";
-    setStage("think", "pass", `Looked ${t.depth} moves ahead: ${nodes.toLocaleString("en")} positions in ${t.time.toFixed(2)} s. Column ${col + 1} scored highest (${scoreText(t.scores[col])}).`);
+    setStage("think", "pass", `Looked ${t.depth} move${t.depth === 1 ? "" : "s"} ahead: ${nodes.toLocaleString("en")} positions in ${t.time.toFixed(2)} s. Column ${col + 1} scored highest (${scoreText(t.scores[col])}).`);
   } else {
     cap.textContent = `${human(t.reason)}: no search needed.`; // a win or a forced block, checked before minimax
     setStage("think", "pass", cap.textContent);
@@ -765,7 +766,6 @@ async function robotTurn(e, nodes) {
     setStage("gate1", "busy", "Checking the robot's board");
     const res = await accept(verdict.board, e);
     setStage("gate1", res.ok ? "pass" : "fail", human(res.reason), true);
-    await untilLine("DONE", e);
     ard.move = null;
     avr.postMessage({ op: "idle" });
     if (!state.winner && !state.is_draw) say(`Your turn. Drop a ${NAMES[you]} token.`);
@@ -773,49 +773,44 @@ async function robotTurn(e, nodes) {
   }
   // As on the robot: no matching board in time puts the controller in its error state until Reset.
   setStage("gate2", "fail", TIMEOUT_MSG);
-  await untilLine("DONE", e);
   ard.move = null;
   avr.postMessage({ op: "idle" });
   say("Gate 2 saw no matching board in time and stopped the robot. Press New game to start again.");
 }
 
-// Gate 2, as RobotController runs it: the camera thread analyses a frame every
-// ANALYSIS_INTERVAL; from ROBOT_SETTLE_SEC after the command, the latest reading
-// is compared with the expected board every VERIFY_POLL_SEC until VERIFY_TIMEOUT.
+// Gate 2 uses separate motion and verification deadlines, as in RobotController.
 async function verify(e, sentAt, expected) {
-  let latest = null;
-  let inflight = null;
-  let done = false;
-  (async () => {
-    for (let k = 1; !done; k++) {
-      await untilSim(sentAt + k * ANALYSIS_INTERVAL * 1000, e);
-      if (done) return;
-      setStage("camera", "busy", `Analysing one frame every ${ANALYSIS_INTERVAL} s`);
-      // On the robot a frame takes about 50 ms; a slow browser takes longer, so the Uno waits for it.
-      holdAvr();
-      inflight = readBoard(e).finally(releaseAvr);
-      latest = (await inflight).board;
-      inflight = null;
-      if (!done) setStage("camera", "pass", `Frame read ${((ard.t - sentAt) / 1000).toFixed(1)} s after the command`);
-    }
-  })().catch((err) => {
-    if (!(err instanceof Stale)) setStage("camera", "fail", `The vision code failed (${err.message})`);
-  });
-  // The check is over: a frame still being read must not leave step 1 looking busy.
-  const finish = (verdict) => {
-    done = true;
-    if (stages.camera.dataset.state === "busy") setStage("camera", "pass", `Frames read every ${ANALYSIS_INTERVAL} s until the check ended`);
-    return verdict;
-  };
-  for (let t = ROBOT_SETTLE_SEC; t <= VERIFY_TIMEOUT + 1e-9; t += VERIFY_POLL_SEC) {
-    await untilSim(sentAt + t * 1000, e);
-    // The emulator can outrun the browser's vision code; wait for the frame it is reading.
-    if (inflight) await inflight.catch(() => {});
-    guard(e);
-    setStage("gate2", "busy", `Waiting for the expected board: ${t.toFixed(1)} of ${VERIFY_TIMEOUT} s`);
-    if (latest && same(latest, expected)) return finish({ ok: true, board: latest, at: sentAt + t * 1000 }); // the poll that matched
+  const done = await untilSim(sentAt + VERIFY_TIMEOUT * 1000, e, `DONE ${ard.move.col + 1}`);
+  if (!done) {
+    setStage("arduino", "fail", "No matching completion signal");
+    return { ok: false };
   }
-  return finish({ ok: false });
+  const start = ard.t + ROBOT_SETTLE_SEC * 1000;
+  const deadline = start + VERIFY_TIMEOUT * 1000;
+  let latest = null;
+  let capture = start, poll = start;
+  while (ard.t < deadline) {
+    await untilSim(Math.min(capture, poll, deadline), e);
+    if (ard.t >= deadline) break;
+    if (ard.t >= capture) {
+      setStage("camera", "busy", `Analysing one frame every ${ANALYSIS_INTERVAL} s`);
+      holdAvr();
+      const frame = await readBoard(e).finally(releaseAvr);
+      guard(e);
+      latest = frame.detected ? frame.board : null;
+      setStage("camera", latest ? "pass" : "busy", latest
+        ? `Frame read ${((ard.t - sentAt) / 1000).toFixed(1)} s after the command`
+        : "Waiting for a detected board");
+      capture += ANALYSIS_INTERVAL * 1000;
+    }
+    if (ard.t >= poll && ard.t < deadline) {
+      setStage("gate2", "busy", `Waiting for the expected board: ${((ard.t - start) / 1000).toFixed(1)} of ${VERIFY_TIMEOUT} s`);
+      if (latest && same(latest, expected)) return { ok: true, board: latest, at: ard.t };
+      poll += VERIFY_POLL_SEC * 1000;
+    }
+  }
+  if (!latest) setStage("camera", "fail", "No board detected");
+  return { ok: false };
 }
 
 const DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
@@ -1045,7 +1040,6 @@ if (!reduceMotion && "IntersectionObserver" in window) {
 const net = navigator.connection;
 const lowData = Boolean(net && (net.saveData || /(^|-)[23]g$/.test(net.effectiveType || "")));
 let visionLoading = null;
-let visionFailed = false; // a failed load is not retried on every camera frame
 function loadVision() {
   if (!visionLoading) bootLog("Camera: load NumPy and OpenCV, about 14 MB");
   visionLoading ??= call("vision_load")
@@ -1056,9 +1050,8 @@ function loadVision() {
     })
     .catch((err) => {
       visionLoading = null;
-      visionFailed = true;
       bootLog(`Camera: the vision code could not load (${err.message})`);
-      setStage("camera", "fail", `The vision code could not load (${err.message}). The page passes boards on as drawn.`);
+      setStage("camera", "fail", `The vision code could not load (${err.message}).`);
     });
   return visionLoading;
 }
@@ -1076,8 +1069,7 @@ async function prefetchReading() {
 }
 
 // ── the step in focus and the instrument it needs ─────────────────────────
-// While steps overlap (the camera keeps reading frames as the carriage moves),
-// the most telling busy step keeps the focus. Once nothing is busy, a failed
+// The most telling busy step keeps the focus. Once nothing is busy, a failed
 // step takes it, so a rejected board stays on screen, else the furthest one done.
 // Only a busy or failed step moves the window: the camera check often passes
 // while the carriage is still driving home, and the window stays on the Arduino.
